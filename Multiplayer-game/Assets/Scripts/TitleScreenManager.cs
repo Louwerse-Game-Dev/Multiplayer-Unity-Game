@@ -36,12 +36,18 @@ public class TitleScreenManager : MonoBehaviourSingleton<TitleScreenManager>
     // Source: https://forum.unity.com/threads/call-a-function-after-the-scene-is-loaded.1207291/
     void OnSinglePlayerLoaded(Scene scene, LoadSceneMode mode)
     {
+        // Only for this one scene load: without this the handler would run again on every next scene load.
+        SceneManager.sceneLoaded -= OnSinglePlayerLoaded;
+
         Instantiate(gameManager.GetComponent<PlayerInputManager>().playerPrefab);
     }
 
     // Source: https://forum.unity.com/threads/call-a-function-after-the-scene-is-loaded.1207291/
     void OnLocalCoopLoaded(Scene scene, LoadSceneMode mode)
     {
+        // Only for this one scene load: without this the handler would run again on every next scene load.
+        SceneManager.sceneLoaded -= OnLocalCoopLoaded;
+
         gameManager.togglePlayerInputManager();
     }
 
