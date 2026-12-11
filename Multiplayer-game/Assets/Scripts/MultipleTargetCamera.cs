@@ -19,7 +19,8 @@ public class MultipleTargetCamera : MonoBehaviour
     private Vector3 velocity;
     private Camera cam;
 
-    void Start()
+    // Awake (not Start) so cam is set as soon as this object is activated, before the first LateUpdate.
+    void Awake()
     {
         cam = GetComponent<Camera>();
     }
