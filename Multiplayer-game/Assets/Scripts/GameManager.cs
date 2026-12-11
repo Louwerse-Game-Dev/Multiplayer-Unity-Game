@@ -2,10 +2,14 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEditor;
 
 // Todo: this should probably be a Singleton see: https://gist.github.com/rickyah/271e3aa31ff8079365bc ?
+[RequireComponent(typeof(PlayerInputManager))]
 public class GameManager : MonoBehaviourSingleton<GameManager>
 {
+    [SerializeField]
+    private List<GameObject> players;
     PlayerInputManager playerInputManager;
 
     // Start is called before the first frame update
@@ -17,38 +21,62 @@ public class GameManager : MonoBehaviourSingleton<GameManager>
     [ContextMenu("Toggle PlayerInputManager (Local Co-Op)")]
     public void togglePlayerInputManager()
     {
-        if (playerInputManager == null) {
-            return;
-        }
-        
         playerInputManager.enabled = playerInputManager.enabled == false;
     }
 
     [ContextMenu("Toggle Split Screen")]
+    // Todo: make this configurable in the Settings Menu later?
     public void toggleSplitScreen()
     {
-        if (playerInputManager == null) return;
+        // Find all cameras with these tags:
+        GameObject mainCamera = FindInActiveObjectByTag("MainCamera");
+        GameObject[] playerCameras = FindInActiveObjectsByTag("PlayerCamera");
+
+        if (mainCamera == null) return;
 
         playerInputManager.splitScreen = playerInputManager.splitScreen == false;
+
+        // Toggle which cameras are enabled.
+        mainCamera.SetActive(mainCamera.activeSelf == false);
+        foreach (GameObject playerCamera in playerCameras) {
+            playerCamera.SetActive(playerCamera.activeSelf == false);
+        }
     }
 
     void OnEnable()
     {
-        if (playerInputManager != null && playerInputManager.enabled == false) {
+        if (playerInputManager.enabled == false) {
             togglePlayerInputManager();
         }
     }
 
     void OnDisable()
     {
-        if (playerInputManager != null && playerInputManager.enabled == true) {
+        if (playerInputManager.enabled == true) {
             togglePlayerInputManager();
         }
     }
 
-    void OnPlayerJoined(PlayerInput playerObject)
+    private void updateMainCameraTargets()
     {
-        Transform playerCameraTransform = playerObject.transform.Find("Player Camera");
+        GameObject mainCamera = FindInActiveObjectByTag("MainCamera");
+
+        if (mainCamera == null) return;
+
+        mainCamera.GetComponent<MultipleTargetCamera>().targets = players;
+    }
+
+    /*
+    * The OnPlayerJoined event triggered by the playerInputManager.
+    */
+    void OnPlayerJoined(PlayerInput playerInput)
+    {
+        if (players.Contains(playerInput.gameObject) == false) {
+            players.Add(playerInput.gameObject);
+        }
+        updateMainCameraTargets();
+
+        Transform playerCameraTransform = playerInput.transform.Find("Player Camera");
         if (playerCameraTransform == null) {
             Debug.LogError("OnPlayerJoined player has no Player Camera transform");
             return;
@@ -57,14 +85,28 @@ public class GameManager : MonoBehaviourSingleton<GameManager>
         GameObject playerCameraObject = playerCameraTransform.gameObject;
         Camera playerCamera = playerCameraObject.GetComponent<Camera>();
 
+        // Check if we have a playerCamera with an AudioListener enabled, if so disable the AudioListener of this new playerCamera.
         if (CamWithAudioListener(playerCameraObject)) {
             playerCamera.GetComponent<AudioListener>().enabled = false;
         }
+
+        // If splitScreen is disabled we should disable the playerCamera.
+        if (playerInputManager.splitScreen == false && playerCameraObject.activeSelf == true) {
+            playerCameraObject.SetActive(playerCameraObject.activeSelf == false);
+        }
     }
 
-    void OnPlayerLeft(PlayerInput playerObject)
+    /*
+    * The onPlayerLeft event triggered by the playerInputManager.
+    */
+    void OnPlayerLeft(PlayerInput playerInput)
     {
-        Transform playerCameraTransform = playerObject.transform.Find("Player Camera");
+        if (players.Contains(playerInput.gameObject) == true) {
+            players.Remove(playerInput.gameObject);
+        }
+        updateMainCameraTargets();
+
+        Transform playerCameraTransform = playerInput.transform.Find("Player Camera");
         if (playerCameraTransform == null) {
             Debug.LogError("OnPlayerLeft player has no Player Camera transform");
             return;
@@ -73,6 +115,7 @@ public class GameManager : MonoBehaviourSingleton<GameManager>
         GameObject playerCameraObject = playerCameraTransform.gameObject;
         Camera playerCamera = playerCameraObject.GetComponent<Camera>();
 
+        // Check if we still have a playerCamera with an AudioListener enabled, if not enable the AudioListener of an other playerCamera.
         if (playerCamera.GetComponent<AudioListener>().enabled) {
             playerCamera.GetComponent<AudioListener>().enabled = false;
 
@@ -93,7 +136,11 @@ public class GameManager : MonoBehaviourSingleton<GameManager>
         }
 
         foreach (GameObject playerCamera in playerCameras) {
-            if (playerCamera == currentPlayerCamera) continue;
+            if (players.Contains(playerCamera.transform.parent.gameObject) == false 
+                || playerCamera == currentPlayerCamera) 
+            {
+                continue;
+            }
 
             if (playerCamera.GetComponent<AudioListener>().enabled == true) {
                 return true;
@@ -116,9 +163,73 @@ public class GameManager : MonoBehaviourSingleton<GameManager>
         }
 
         foreach (GameObject playerCamera in playerCameras) {
-            if (playerCamera.GetComponent<AudioListener>().enabled == false) {
+            if (players.Contains(playerCamera.transform.parent.gameObject) == true 
+                && playerCamera.GetComponent<AudioListener>().enabled == false) 
+            {
                 playerCamera.GetComponent<AudioListener>().enabled = true;
+
+                return;
             }
         }
+    }
+
+    /*
+    * Get a single inactive (or active) object by tag, careful with this function.
+    * Source: https://stackoverflow.com/questions/44456133/find-inactive-gameobject-by-name-tag-or-layer
+    */
+    GameObject FindInActiveObjectByTag(string tag)
+    {
+        List<GameObject> validObjectsInScene = new List<GameObject>();
+
+        // WARNING: Read this -> https://docs.unity3d.com/ScriptReference/Resources.FindObjectsOfTypeAll.html
+        foreach (GameObject gameObject in Resources.FindObjectsOfTypeAll(typeof(GameObject)) as GameObject[])
+        {
+            if (EditorUtility.IsPersistent(gameObject.transform.root.gameObject) 
+                || gameObject.hideFlags == HideFlags.NotEditable 
+                || gameObject.hideFlags == HideFlags.HideAndDontSave)
+            {
+                continue;
+            }
+
+            if (gameObject.transform.CompareTag(tag) == false) continue;
+
+            validObjectsInScene.Add(gameObject);
+        }
+
+        if (validObjectsInScene.Count == 1) {
+            return validObjectsInScene[0];
+        }
+
+        if (validObjectsInScene.Count > 1) {
+            Debug.LogError("FindInActiveObjectByTag() => Found more than 1 object with tag " + tag);
+        }
+
+        return null;
+    }
+
+    /*
+    * Get a all inactive (and/or active) objects by tag, careful with this function.
+    * Source: https://stackoverflow.com/questions/44456133/find-inactive-gameobject-by-name-tag-or-layer
+    */
+    GameObject[] FindInActiveObjectsByTag(string tag)
+    {
+        List<GameObject> validObjectsInScene = new List<GameObject>();
+
+        // WARNING: Read this -> https://docs.unity3d.com/ScriptReference/Resources.FindObjectsOfTypeAll.html
+        foreach (GameObject gameObject in Resources.FindObjectsOfTypeAll(typeof(GameObject)) as GameObject[])
+        {
+            if (EditorUtility.IsPersistent(gameObject.transform.root.gameObject) 
+                || gameObject.hideFlags == HideFlags.NotEditable 
+                || gameObject.hideFlags == HideFlags.HideAndDontSave)
+            {
+                continue;
+            }
+
+            if (gameObject.transform.CompareTag(tag) == false) continue;
+
+            validObjectsInScene.Add(gameObject);
+        }
+
+        return validObjectsInScene.ToArray();
     }
 }
