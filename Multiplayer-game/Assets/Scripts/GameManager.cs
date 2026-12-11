@@ -11,8 +11,8 @@ public class GameManager : MonoBehaviourSingleton<GameManager>
     private List<GameObject> players;
     PlayerInputManager playerInputManager;
 
-    // Start is called before the first frame update
-    void Start()
+    // Called once from Awake in MonoBehaviourSingleton, so before OnEnable, OnDisable and Start.
+    protected override void SingletonAwakened()
     {
         playerInputManager = GetComponent<PlayerInputManager>();
     }
@@ -23,16 +23,12 @@ public class GameManager : MonoBehaviourSingleton<GameManager>
         playerInputManager.enabled = playerInputManager.enabled == false;
     }
 
-    void OnEnable()
-    {
-        if (playerInputManager.enabled == false) {
-            togglePlayerInputManager();
-        }
-    }
-
+    // No OnEnable: the PlayerInputManager stays off until TitleScreenManager turns it on for local co-op,
+    // otherwise players could already join in the title screen.
     void OnDisable()
     {
-        if (playerInputManager.enabled == true) {
+        // Players can not join while the GameManager is turned off.
+        if (playerInputManager != null && playerInputManager.enabled == true) {
             togglePlayerInputManager();
         }
     }
