@@ -19,10 +19,10 @@ public class CameraDirector : MonoBehaviour
     [Header("Dynamic mode")]
     [Tooltip("Split the screen when the players fill more than this part of the fully zoomed out shared camera view.")]
     [SerializeField, Range(0f, 1f)]
-    private float splitAbove = 0.75f;
+    private float splitAbove = 0.9f;
     [Tooltip("Go back to the shared camera when the players fill less than this part of the view. Keep this below Split Above.")]
     [SerializeField, Range(0f, 1f)]
-    private float mergeBelow = 0.55f;
+    private float mergeBelow = 0.7f;
 
     // The players and targets we last applied the camera state for.
     private readonly List<PlayerInput> appliedPlayers = new List<PlayerInput>();

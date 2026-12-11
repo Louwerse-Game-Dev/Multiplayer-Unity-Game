@@ -10,10 +10,12 @@ public class MultipleTargetCamera : MonoBehaviour
     public Vector3 offset;
     public float smoothTime = .5f;
 
+    // Zoom is the orthographic size of the camera: a larger size shows more of the world.
+    // So minZoom (zoomed out the most) is the largest size and maxZoom (zoomed in the most) the smallest.
     public float minZoom = 7f;
     public float maxZoom = 4.6f;
-    public float zoomLimiter = 25f;
-    public float minDistForZoom = 4f;
+    // Extra orthographic size on top of what is needed, so the players do not stand exactly on the edge.
+    public float zoomMargin = 1.5f;
 
     private Bounds bounds;
     private Vector3 velocity;
@@ -59,20 +61,10 @@ public class MultipleTargetCamera : MonoBehaviour
 
     void Zoom()
     {
-        float newZoom = Mathf.Lerp(maxZoom, minZoom, GetGreatestDistance() / zoomLimiter);
+        // Screen instead of cam.aspect: this script also runs while the Camera component is turned off (split screen).
+        float aspect = (float)Screen.width / Screen.height;
+        float newZoom = CameraZoomRule.RequiredSize(bounds.size.x, bounds.size.y, aspect, zoomMargin, maxZoom, minZoom);
 
         cam.orthographicSize = Mathf.Lerp(cam.orthographicSize, newZoom, Time.deltaTime);
-    }
-
-    /*
-    * Returns the distance between the 2 players furthest apart.
-    */
-    float GetGreatestDistance()
-    {
-        float greatestDistance = Mathf.Max(bounds.size.x, bounds.size.y);
-
-        if (greatestDistance < minDistForZoom) return minDistForZoom;
-
-        return greatestDistance;
     }
 }
